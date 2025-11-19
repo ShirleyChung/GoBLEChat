@@ -1,0 +1,75 @@
+# SPEC: Go Bluetooth Chat (BLE-based, minimal chat app)
+
+## 1. Objective
+建立一個用 Go 實作的藍牙對聊機（可在兩個裝置間以 BLE 傳送/接收文字訊息），包含 Peripheral（廣播並接受訊息）與 Central（搜尋並連線，發送/接收訊息）兩個角色。
+
+## 2. Features / Requirements
+- 支援 BLE GATT-based chat service（自訂服務 + 兩個 characteristics: TX (notify), RX (write)）。
+- Peripheral:
+  - 可廣播名稱 (e.g., "GoBLEChat")
+  - 接受對端寫入至 RX characteristic，並把訊息印在 console / log
+  - 能對已連線的 Client 發出通知（TX characteristic）以傳送訊息
+- Central:
+  - 掃描並連至名稱為 "GoChat"（或符合指定 service UUID）的 Peripheral
+  - 能將文字寫入 Peripheral 的 RX characteristic
+  - 能接收 Peripheral TX 的 notify，並顯示在 console
+- CLI 操作：簡易互動（打字送出，顯示收到訊息）
+- Deliverables: 完整程式碼（peripheral + central）、README（build/run/test）、簡單測試步驟
+
+## 3. Constraints
+- 語言：Go
+- 優先採用 `tinygo.org/x/bluetooth`（若執行平台不支援，說明如何改用 BlueZ wrapper 如 `github.com/muka/go-bluetooth`）
+- 非功能性：程式需有清楚錯誤處理、可中斷（Ctrl+C）、log 可讀性良好
+- 若在桌面 Linux 上，需說明 BlueZ 版本與 permission（使用藍牙需要 root 或加入 bluetooth 群組）
+
+## 4. Tech Stack
+- Go 1.20+ (or TinyGo for embedded)
+- Package: tinygo.org/x/bluetooth  (or github.com/muka/go-bluetooth for Linux/BlueZ fallback)
+- Optional: goroutines + channels for CLI handling
+
+## 5. Directory Structure
+/go-bluetooth-chat
+/cmd
+peripheral/main.go
+central/main.go
+/internal
+ble/service.go
+cli/console.go
+go.mod
+README.md
+
+## 6. GATT API Spec (Service / Characteristics)
+- Service UUID: `0000feed-0000-1000-8000-00805f9b34fb`  (示例)
+- Characteristics:
+  - TX (Notify) UUID: `0000beef-0000-1000-8000-00805f9b34fb` (Peripheral -> Central)
+    - Properties: Notify
+    - Format: UTF-8 text
+  - RX (Write) UUID: `0000b00b-0000-1000-8000-00805f9b34fb` (Central -> Peripheral)
+    - Properties: Write Without Response or Write
+    - Format: UTF-8 text
+
+## 7. Logic Details
+- Peripheral:
+  - 開啟 adapter, 建 service, 新增 rx/tx chars
+  - 開始 advertising (name + service UUID)
+  - onWrite callback for RX: 把接收的 bytes 轉為 string, 推到 internal message handler
+  - 當 local user 從 console 輸入文字時，發出 TX notify 給已連線的 clients
+- Central:
+  - scan 並找到對方 (可以用 name filter 或 service UUID)
+  - connect, discover service & characteristics
+  - subscribe to TX notify
+  - console loop: 讀取輸入 -> write 到 RX char
+
+## 8. Non-Functional Requirements
+- Logging: stdout, 每條訊息包含 timestamp + role (SEND/RECV)
+- Robustness: handle disconnects gracefully and retry scanning/advertising
+- Size / resource: minimal dependencies
+
+## 9. Deliverables
+- Peripheral code (cmd/peripheral)
+- Central code (cmd/central)
+- README with:
+  - Build/run steps for Linux desktop (BlueZ) and TinyGo embedded
+  - Required permissions & troubleshooting
+  - Simple test plan (step-by-step)
+- Example screenshots / logs (if possible)
